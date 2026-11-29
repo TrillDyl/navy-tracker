@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Navy: a golden paw on deep navy. Original artwork. Full-bleed so it works as maskable. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F3563"/>
+      <stop offset="1" stop-color="#0F1C38"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F2C46B"/>
+      <stop offset="1" stop-color="#D99A35"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g fill="url(#gold)">
+    <path d="M256 262c-52 0-98 49-98 92 0 26 19 40 42 40 22 0 34-11 56-11s34 11 56 11c23 0 42-14 42-40 0-43-46-92-98-92Z"/>
+    <ellipse cx="166" cy="214" rx="33" ry="42" transform="rotate(-18 166 214)"/>
+    <ellipse cx="346" cy="214" rx="33" ry="42" transform="rotate(18 346 214)"/>
+    <ellipse cx="220" cy="148" rx="31" ry="41" transform="rotate(-6 220 148)"/>
+    <ellipse cx="292" cy="148" rx="31" ry="41" transform="rotate(6 292 148)"/>
+  </g>
+</svg>

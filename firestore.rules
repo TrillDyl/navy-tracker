@@ -1,0 +1,122 @@
+rules_version = '2';
+
+// Only the two members listed in households/navy.memberUids can read or write anything.
+// Everything else is denied. The household doc, suggestions and milestone definitions are
+// written only by admin scripts (which bypass these rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(database)/documents/households/navy).data.memberUids;
+    }
+
+    function optString(d, key, max) {
+      return !(key in d) || (d[key] is string && d[key].size() <= max);
+    }
+
+    function validTypeFields(d) {
+      let t = d.type;
+      return (t != 'accident' || (d.kind in ['pee', 'poop'] && optString(d, 'location', 200)))
+        && (t != 'ate' || (
+          d.meal in ['breakfast', 'lunch', 'dinner', 'snack']
+          && (!('scheduledFor' in d) || d.scheduledFor == null || d.scheduledFor is timestamp)))
+        && (t != 'weight' || (
+          d.value is number && d.value > 0 && d.value < 300
+          && d.unit in ['lb', 'kg']
+          && (!('method' in d) || d.method in ['home_scale', 'vet', 'other'])))
+        && (t != 'training' || (
+          d.durationMin is number && d.durationMin >= 0 && d.durationMin <= 600
+          && d.location in ['home', 'yard', 'quiet_outdoors', 'busy_place']
+          && d.commands is list && d.commands.size() <= 20
+          && (!('ladderRung' in d) || (d.ladderRung is int && d.ladderRung >= 1 && d.ladderRung <= 6))))
+        && (t != 'socialization' || d.category in
+          ['people', 'dogs', 'sounds', 'surfaces', 'vehicles', 'places', 'handling', 'other'])
+        && (!(t in ['nap_end', 'sleep_end']) || optString(d, 'startEventId', 64));
+    }
+
+    function validEvent(d) {
+      return d.keys().hasOnly([
+          'type', 'occurredAt', 'createdAt', 'updatedAt', 'loggedBy', 'editedBy', 'note',
+          'deleted', 'kind', 'location', 'meal', 'scheduledFor', 'value', 'unit', 'method',
+          'durationMin', 'commands', 'ladderRung', 'category', 'startEventId'])
+        && d.type in ['ate', 'pee', 'poop', 'accident', 'drank_a_lot', 'nap_start', 'nap_end',
+          'sleep_start', 'sleep_end', 'training', 'socialization', 'weight']
+        && d.occurredAt is timestamp
+        && d.createdAt is timestamp
+        && d.updatedAt == request.time
+        && d.loggedBy is string
+        && d.deleted is bool
+        && optString(d, 'note', 1000)
+        && optString(d, 'editedBy', 128)
+        && validTypeFields(d);
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly([
+          'dogName', 'birthDate', 'homeDate', 'members', 'weightUnit', 'feedingSchedule',
+          'feedingScheduleHistory', 'currentPhase', 'updatedAt', 'updatedBy'])
+        && d.dogName is string && d.dogName.size() <= 50
+        && d.birthDate is string && d.homeDate is string
+        && d.members is map
+        && d.weightUnit in ['lb', 'kg']
+        && d.feedingSchedule is list && d.feedingSchedule.size() <= 8
+        && d.feedingScheduleHistory is list && d.feedingScheduleHistory.size() <= 200
+        && d.currentPhase is int && d.currentPhase >= 1 && d.currentPhase <= 4
+        && d.updatedBy == request.auth.uid;
+    }
+
+    match /households/navy {
+      allow read: if isMember();
+      allow write: if false;
+
+      match /events/{eventId} {
+        allow read: if isMember();
+        allow create: if isMember()
+          && validEvent(request.resource.data)
+          && request.resource.data.loggedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && !('editedBy' in request.resource.data);
+        // Edits and soft deletes. Who logged it and when it was created never change.
+        allow update: if isMember()
+          && validEvent(request.resource.data)
+          && request.resource.data.loggedBy == resource.data.loggedBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.editedBy == request.auth.uid;
+        allow delete: if false;
+      }
+
+      match /meta/profile {
+        allow read: if isMember();
+        allow update: if isMember() && validProfile(request.resource.data);
+        allow create, delete: if false;
+      }
+
+      match /milestones/{milestoneId} {
+        allow read: if isMember();
+        allow update: if isMember()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'achievedAt', 'notes', 'updatedBy', 'updatedAt'])
+          && request.resource.data.status in ['not_started', 'in_progress', 'done']
+          && (request.resource.data.achievedAt == null || request.resource.data.achievedAt is timestamp)
+          && request.resource.data.notes is string && request.resource.data.notes.size() <= 2000
+          && request.resource.data.updatedBy == request.auth.uid;
+        allow create, delete: if false;
+      }
+
+      match /suggestions/{docId} {
+        allow read: if isMember();
+        allow write: if false;
+      }
+
+      match /suggestionHistory/{docId} {
+        allow read: if isMember();
+        allow write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

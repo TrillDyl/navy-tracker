@@ -1,0 +1,50 @@
+{
+  "name": "navy-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emu": "VITE_USE_EMULATOR=1 vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "TZ=America/New_York vitest run src",
+    "test:watch": "TZ=America/New_York vitest src",
+    "test:rules": "vitest run --config vitest.rules.config.ts",
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-navy",
+    "rules:ci": "firebase emulators:exec --only firestore --project demo-navy-rules \"npm run test:rules\"",
+    "seed": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 tsx scripts/seed-emulator.ts",
+    "icons": "pwa-assets-generator",
+    "setup:household": "tsx scripts/setup-household.ts"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "firebase": "^13.4.0",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.16",
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.11",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "firebase-admin": "^14.5.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  }
+}

@@ -1,0 +1,18 @@
+node_modules
+dist
+dev-dist
+*.local
+.env*
+!.env.example
+# Never commit data or credentials
+data/
+*-firebase-adminsdk-*.json
+service-account*.json
+serviceAccount*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+lighthouse-*.html
+lighthouse-*.json
+.DS_Store
