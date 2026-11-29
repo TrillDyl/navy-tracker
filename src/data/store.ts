@@ -1,5 +1,5 @@
-import { computed, signal } from '@preact/signals';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { computed, effect, signal, untracked } from '@preact/signals';
+import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -15,16 +15,21 @@ import {
 } from 'firebase/firestore';
 import { DAY, MINUTE } from '../domain/constants';
 import type { Milestone, Profile, PuppyEvent, Suggestions } from '../domain/types';
-import { auth, db, HOUSEHOLD } from '../firebase';
+import { auth, db } from '../firebase';
 import { eventFromDoc, milestoneFromDoc, profileFromDoc, suggestionsFromDoc } from './convert';
+import { householdId, householdPath } from './session';
 
 /** Live window for the main events listener; older days load on demand in History. */
 export const LIVE_WINDOW_DAYS = 45;
 
+/** The phone's anonymous Firebase session (no accounts, no passwords). */
 export const user = signal<User | null>(null);
 export const authReady = signal(false);
+/** Set when the first anonymous sign-in failed, usually for lack of a connection. */
+export const authError = signal<string | null>(null);
 
-export type LoadState = 'idle' | 'loading' | 'ready' | 'not_member' | 'error';
+/** 'bad_link': the household id this phone has doesn't exist (or was rotated). */
+export type LoadState = 'idle' | 'loading' | 'ready' | 'bad_link' | 'error';
 export const loadState = signal<LoadState>('idle');
 export const loadError = signal<string | null>(null);
 
@@ -73,7 +78,7 @@ function stopListeners() {
 
 function onError(err: FirestoreError) {
   if (err.code === 'permission-denied') {
-    loadState.value = 'not_member';
+    loadState.value = 'bad_link';
   } else {
     loadState.value = 'error';
     loadError.value = err.message;
@@ -109,21 +114,25 @@ function eventsListener(key: string, q: Query) {
 function startListeners() {
   stopListeners();
   loadState.value = 'loading';
-  const events = collection(db, `${HOUSEHOLD}/events`);
+  const H = householdPath();
+  const events = collection(db, `${H}/events`);
   const since = Timestamp.fromMillis(Date.now() - LIVE_WINDOW_DAYS * DAY);
   unsubs.push(
-    eventsListener('recent', query(events, where('occurredAt', '>=', since), orderBy('occurredAt'))),
+    eventsListener(
+      'recent',
+      query(events, where('occurredAt', '>=', since), orderBy('occurredAt')),
+    ),
     // Single-field equality queries need no composite index.
     eventsListener('weight', query(events, where('type', '==', 'weight'))),
     eventsListener('training', query(events, where('type', '==', 'training'))),
     eventsListener('socialization', query(events, where('type', '==', 'socialization'))),
     onSnapshot(
-      doc(db, `${HOUSEHOLD}/meta/profile`),
+      doc(db, `${H}/meta/profile`),
       (snap) => (profile.value = profileFromDoc(snap.data())),
       onError,
     ),
     onSnapshot(
-      collection(db, `${HOUSEHOLD}/milestones`),
+      collection(db, `${H}/milestones`),
       (snap) => {
         milestones.value = snap.docs
           .map(milestoneFromDoc)
@@ -133,7 +142,7 @@ function startListeners() {
       onError,
     ),
     onSnapshot(
-      doc(db, `${HOUSEHOLD}/suggestions/current`),
+      doc(db, `${H}/suggestions/current`),
       (snap) => (suggestions.value = suggestionsFromDoc(snap.data())),
       // Missing suggestions are normal on day one; never block the app on them.
       () => (suggestions.value = null),
@@ -145,15 +154,39 @@ function startListeners() {
   }, 8 * 1000);
 }
 
+function signIn() {
+  authError.value = null;
+  signInAnonymously(auth).catch((err: { code?: string; message?: string }) => {
+    authError.value = err.code ?? err.message ?? 'unknown error';
+    authReady.value = true;
+  });
+}
+
+export function retrySignIn() {
+  signIn();
+}
+
 export function initStore() {
+  // Each phone gets an anonymous session once; it persists in IndexedDB like any sign-in.
   onAuthStateChanged(auth, (u) => {
     user.value = u;
-    authReady.value = true;
-    if (u) startListeners();
-    else {
-      stopListeners();
-      loadState.value = 'idle';
-    }
+    if (u) authReady.value = true;
+    else signIn();
+  });
+  addEventListener('online', () => {
+    if (!user.value) signIn();
+  });
+  // Listen to whichever household this phone has joined, once signed in.
+  effect(() => {
+    const signedIn = !!user.value;
+    const hh = householdId.value;
+    untracked(() => {
+      if (signedIn && hh) startListeners();
+      else {
+        stopListeners();
+        loadState.value = 'idle';
+      }
+    });
   });
 }
 

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Skeleton, TabBar, ToastHost } from './components/Chrome';
 import { SheetHost } from './components/sheets';
-import { authReady, loadError, loadState, user } from './data/store';
+import { householdId, memberId } from './data/session';
+import { authError, authReady, loadError, loadState, profile, user } from './data/store';
 import { closeSheet } from './data/ui';
 import { isConfigured } from './firebase';
 import { History } from './screens/History';
 import { Milestones } from './screens/Milestones';
 import { Settings } from './screens/Settings';
-import { NotConfigured, NotMember, SignIn } from './screens/SignIn';
+import { BadLink, JoinScreen, NeedsInternet, NotConfigured, WhoAreYou } from './screens/Setup';
 import { Today } from './screens/Today';
 import { Training } from './screens/Training';
 
@@ -37,9 +38,12 @@ function useRoute(): Route {
 export function App() {
   const route = useRoute();
   if (!isConfigured) return <NotConfigured />;
-  if (!authReady.value) return <Skeleton lines={6} />;
-  if (!user.value) return <SignIn />;
-  if (loadState.value === 'not_member') return <NotMember />;
+  if (!householdId.value) return <JoinScreen />;
+  if (!user.value)
+    return authReady.value && authError.value ? <NeedsInternet /> : <Skeleton lines={6} />;
+  if (loadState.value === 'bad_link') return <BadLink />;
+  const p = profile.value;
+  if (p && (!memberId.value || !(memberId.value in p.members))) return <WhoAreYou profile={p} />;
 
   let screen;
   if (loadState.value === 'loading' || loadState.value === 'idle') {

@@ -1,16 +1,18 @@
 /**
- * One-time setup for the real Firebase project. Creates the household document (the two
- * member UIDs), the profile and the milestone list. Safe to re-run: it never overwrites
- * milestone progress or an existing profile, and only adds missing members' names.
+ * One-time setup for the real Firebase project. Creates a household with a new random secret
+ * id, its profile and milestone list, and prints the setup link each phone opens once.
  *
  *   GOOGLE_APPLICATION_CREDENTIALS=~/keys/navy-sa.json \
- *     npm run setup:household -- --project <project-id> \
- *       --member <uid>=Dylan --member <uid>=Emma
+ *     npm run setup:household -- --project <project-id> --member Dylan --member Emma
  *
- * Keep the key file outside this repo.
+ * Re-run with --household <id> to update an existing household (adds missing members, refreshes
+ * milestone definitions). It never overwrites milestone progress or an existing profile.
+ * The id is a secret: it's printed here and stored only on the phones and in the private data
+ * repo's NAVY_HOUSEHOLD_ID secret. Keep the key file outside this repo.
  */
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { DEFAULT_FEEDING_SCHEDULE } from '../src/domain/constants';
 import { buildMilestoneSeed } from '../src/domain/milestones';
@@ -19,54 +21,64 @@ const { values } = parseArgs({
   options: {
     project: { type: 'string' },
     member: { type: 'string', multiple: true },
+    household: { type: 'string' },
     birth: { type: 'string', default: '2026-09-30' },
     home: { type: 'string', default: '2026-11-29' },
+    'base-url': { type: 'string', default: 'https://trilldyl.github.io/navy-tracker/' },
   },
 });
 
-const members = (values.member ?? []).map((m) => {
-  const [uid, name] = m.split('=');
-  if (!uid || !name) throw new Error(`--member must look like <uid>=<Name>, got "${m}"`);
-  return { uid: uid.trim(), name: name.trim() };
-});
-
-if (!values.project || members.length === 0) {
-  console.error('Usage: npm run setup:household -- --project <id> --member <uid>=<Name> [...]');
+if (!values.project || (!values.household && !values.member?.length)) {
+  console.error(
+    'Usage: npm run setup:household -- --project <id> --member Dylan --member Emma [--household <id>]',
+  );
   process.exit(1);
 }
-if (process.env.FIRESTORE_EMULATOR_HOST) {
-  console.warn(`Note: FIRESTORE_EMULATOR_HOST is set, so this writes to the emulator.`);
-}
+
+/** "Dylan" → "dylan": the member id stored on entries (loggedBy) and picked on each phone. */
+const slug = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '') || 'member';
+const members = Object.fromEntries((values.member ?? []).map((n) => [slug(n), n.trim()]));
+
+/** 32 url-safe characters (192 bits): unguessable, and fine to paste into a link. */
+const newHouseholdId = () => randomBytes(24).toString('base64url');
 
 initializeApp({ credential: applicationDefault(), projectId: values.project });
 const db = getFirestore();
-const H = 'households/navy';
 
 async function main() {
-  await db.doc(H).set({ memberUids: members.map((m) => m.uid) });
-  console.log(`households/navy: ${members.length} member(s)`);
+  const id = values.household ?? newHouseholdId();
+  const H = `households/${id}`;
+  const household = db.doc(H);
+  if (values.household && !(await household.get()).exists) {
+    throw new Error(`${H} doesn't exist in project ${values.project}. Check the id.`);
+  }
+  if (!values.household) await household.set({ createdAt: FieldValue.serverTimestamp() });
 
   const profileRef = db.doc(`${H}/meta/profile`);
   const profile = await profileRef.get();
-  const names = Object.fromEntries(members.map((m) => [m.uid, m.name]));
   if (profile.exists) {
     const existing = (profile.get('members') ?? {}) as Record<string, string>;
-    await profileRef.update({ members: { ...names, ...existing } });
-    console.log('Profile exists; added any missing member names.');
+    await profileRef.update({ members: { ...members, ...existing } });
+    console.log('Profile exists; added any missing members.');
   } else {
     await profileRef.set({
       dogName: 'Navy',
       birthDate: values.birth,
       homeDate: values.home,
-      members: names,
+      members,
       weightUnit: 'lb',
       feedingSchedule: DEFAULT_FEEDING_SCHEDULE,
       feedingScheduleHistory: [{ effectiveDate: values.home, schedule: DEFAULT_FEEDING_SCHEDULE }],
       currentPhase: 1,
       updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: members[0]?.uid ?? '',
+      updatedBy: Object.keys(members)[0] ?? 'setup',
     });
-    console.log('Profile created.');
+    console.log(`Profile created for ${Object.values(members).join(' and ')}.`);
   }
 
   let created = 0;
@@ -84,6 +96,17 @@ async function main() {
     }
   }
   console.log(`Milestones: ${created} created, the rest refreshed.`);
+
+  const link = `${values['base-url']}#join=${id}`;
+  console.log(`
+Household id (secret): ${id}
+
+Setup link. Open it once on each phone (or paste it into the app):
+  ${link}
+
+Give the private data repo the same id:
+  gh secret set NAVY_HOUSEHOLD_ID --repo TrillDyl/navy-tracker-data --body ${id}
+`);
 }
 
 main().catch((e) => {

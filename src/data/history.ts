@@ -3,8 +3,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { DAY } from '../domain/constants';
 import { addDays, startOfDay } from '../domain/time';
 import type { PuppyEvent } from '../domain/types';
-import { db, HOUSEHOLD } from '../firebase';
+import { db } from '../firebase';
 import { eventFromDoc } from './convert';
+import { householdPath } from './session';
 import { allEvents, LIVE_WINDOW_DAYS } from './store';
 
 /**
@@ -25,7 +26,7 @@ export function useEventsAround(day: Date): { events: PuppyEvent[]; loading: boo
     setOlder(null);
     getDocs(
       query(
-        collection(db, `${HOUSEHOLD}/events`),
+        collection(db, `${householdPath()}/events`),
         where('occurredAt', '>=', Timestamp.fromDate(from)),
         where('occurredAt', '<', Timestamp.fromDate(to)),
         orderBy('occurredAt'),

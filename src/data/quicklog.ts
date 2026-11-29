@@ -4,7 +4,8 @@ import { formatAgo } from '../domain/time';
 import type { EventType, FeedingSlot, PuppyEvent } from '../domain/types';
 import { logEvent, softDelete, restore, type NewEvent } from './actions';
 import { dogState, todaysSchedule } from './derived';
-import { displayName, events, user } from './store';
+import { memberId } from './session';
+import { displayName, events } from './store';
 import { openSheet, showToast } from './ui';
 
 export const EVENT_LABEL: Record<EventType, string> = {
@@ -36,7 +37,7 @@ export function confirmLogged(id: string, label: string) {
 
 /** Run `proceed` now, or after confirming when the other person just logged the same thing. */
 function guarded(type: EventType, proceed: () => void) {
-  const me = user.value?.uid ?? '';
+  const me = memberId.value ?? '';
   const dup = recentDuplicate(events.value, type, me, new Date());
   if (dup) openSheet({ kind: 'duplicate', type, existing: dup, proceed });
   else proceed();
@@ -79,7 +80,8 @@ export function toggleSleep(kind: 'nap' | 'sleep') {
   const s = dogState.value;
   const startType = kind === 'nap' ? 'nap_start' : 'sleep_start';
   const endType = kind === 'nap' ? 'nap_end' : 'sleep_end';
-  const sameOpen = (kind === 'nap' && s.state === 'napping') || (kind === 'sleep' && s.state === 'sleeping');
+  const sameOpen =
+    (kind === 'nap' && s.state === 'napping') || (kind === 'sleep' && s.state === 'sleeping');
 
   if (s.state !== 'awake' && sameOpen) {
     if (s.stale) {

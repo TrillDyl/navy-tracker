@@ -2,36 +2,25 @@
  * Loads ~3 days of realistic sample data into the local Emulator Suite. Emulator only:
  * refuses to run unless the emulator hosts are set (npm run seed sets them).
  *
- * Dev sign-ins (emulator only): dylan@navy.test / emma@navy.test, password navy-dev-1234.
+ * Open the printed dev setup link to join the sample household; there are no accounts.
  */
 import { initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { DEFAULT_FEEDING_SCHEDULE } from '../src/domain/constants';
 import { buildMilestoneSeed } from '../src/domain/milestones';
 import { addDays, dateKey, startOfDay } from '../src/domain/time';
 
-if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) {
-  console.error(
-    'Refusing to seed: FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST must be set.',
-  );
+if (!process.env.FIRESTORE_EMULATOR_HOST) {
+  console.error('Refusing to seed: FIRESTORE_EMULATOR_HOST must be set (emulator only).');
   process.exit(1);
 }
 
 const PROJECT = 'demo-navy';
-const PASSWORD = 'navy-dev-1234';
 initializeApp({ projectId: PROJECT });
-const auth = getAuth();
 const db = getFirestore();
-const H = 'households/navy';
-
-async function user(email: string, name: string): Promise<string> {
-  try {
-    return (await auth.getUserByEmail(email)).uid;
-  } catch {
-    return (await auth.createUser({ email, password: PASSWORD, displayName: name })).uid;
-  }
-}
+/** Fixed dev household id (emulator only). Real ids come from setup-household. */
+const DEV_HOUSEHOLD = 'dev_household_navy_0000000000';
+const H = `households/${DEV_HOUSEHOLD}`;
 
 async function clear(path: string) {
   const snap = await db.collection(path).get();
@@ -112,8 +101,8 @@ function day(n: number): Ev[] {
 }
 
 async function main() {
-  const dylan = await user('dylan@navy.test', 'Dylan');
-  const emma = await user('emma@navy.test', 'Emma');
+  const dylan = 'dylan';
+  const emma = 'emma';
   const by = (b?: 'd' | 'e') => (b === 'e' ? emma : dylan);
 
   await Promise.all(
@@ -122,7 +111,7 @@ async function main() {
 
   const birthDate = '2026-09-30';
   const homeDate = '2026-11-29';
-  await db.doc(H).set({ memberUids: [dylan, emma] });
+  await db.doc(H).set({ createdAt: FieldValue.serverTimestamp() });
   await db.doc(`${H}/meta/profile`).set({
     dogName: 'Navy',
     birthDate,
@@ -234,7 +223,7 @@ async function main() {
   });
   await batch.commit();
   console.log(`Seeded ${count} events, profile, milestones and suggestions for ${dateKey(now)}.`);
-  console.log(`Sign in with dylan@navy.test or emma@navy.test / ${PASSWORD}`);
+  console.log(`Dev setup link: http://localhost:5173/navy-tracker/#join=${DEV_HOUSEHOLD}`);
 }
 
 main().catch((e) => {

@@ -10,15 +10,16 @@ import {
 } from 'firebase/firestore';
 import { dateKey } from '../domain/time';
 import type { FeedingSlot, Milestone, Profile, PuppyEvent } from '../domain/types';
-import { db, HOUSEHOLD } from '../firebase';
+import { db } from '../firebase';
 import { eventToFields } from './convert';
-import { user } from './store';
+import { householdPath, memberId } from './session';
 import { showToast } from './ui';
 
-function uid(): string {
-  const u = user.value?.uid;
-  if (!u) throw new Error('Not signed in');
-  return u;
+/** The member logging on this phone ("dylan", "emma"), picked once per phone. */
+function me(): string {
+  const m = memberId.value;
+  if (!m) throw new Error('Pick who you are first');
+  return m;
 }
 
 /**
@@ -39,10 +40,10 @@ export type NewEvent = Omit<
 
 /** Log an event; returns its client-generated id so undo/edit work before it syncs. */
 export function logEvent(e: NewEvent): string {
-  const ref = doc(collection(db, `${HOUSEHOLD}/events`));
+  const ref = doc(collection(db, `${householdPath()}/events`));
   const fields: DocumentData = {
     ...eventToFields({ ...e, occurredAt: e.occurredAt ?? new Date() }),
-    loggedBy: uid(),
+    loggedBy: me(),
     deleted: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -54,12 +55,12 @@ export function logEvent(e: NewEvent): string {
 export function updateEvent(id: string, patch: Partial<PuppyEvent>) {
   const fields: DocumentData = {
     ...eventToFields(patch),
-    editedBy: uid(),
+    editedBy: me(),
     updatedAt: serverTimestamp(),
   };
   // Optional fields passed as undefined are cleared.
   for (const [k, v] of Object.entries(patch)) if (v === undefined) fields[k] = deleteField();
-  commit(updateDoc(doc(db, `${HOUSEHOLD}/events/${id}`), fields), 'that change');
+  commit(updateDoc(doc(db, `${householdPath()}/events/${id}`), fields), 'that change');
 }
 
 export function softDelete(id: string) {
@@ -72,10 +73,10 @@ export function restore(id: string) {
 
 export function saveProfile(p: Profile) {
   commit(
-    setDoc(doc(db, `${HOUSEHOLD}/meta/profile`), {
+    setDoc(doc(db, `${householdPath()}/meta/profile`), {
       ...p,
       updatedAt: serverTimestamp(),
-      updatedBy: uid(),
+      updatedBy: me(),
     }),
     'settings',
   );
@@ -99,11 +100,11 @@ export function updateMilestone(
   if (patch.status === 'done' && !achievedAt) achievedAt = new Date();
   if (patch.status && patch.status !== 'done') achievedAt = null;
   commit(
-    updateDoc(doc(db, `${HOUSEHOLD}/milestones/${m.id}`), {
+    updateDoc(doc(db, `${householdPath()}/milestones/${m.id}`), {
       status,
       notes: patch.notes ?? m.notes,
       achievedAt: achievedAt ? Timestamp.fromDate(achievedAt) : null,
-      updatedBy: uid(),
+      updatedBy: me(),
       updatedAt: serverTimestamp(),
     }),
     'that milestone',

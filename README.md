@@ -6,8 +6,10 @@ weight) and tracking his training plan. It's built for two iPhones as a home-scr
 - **Live:** https://trilldyl.github.io/navy-tracker/
 - **First-time setup:** see [SETUP.md](SETUP.md)
 
-The code is public; the data is not. Everything is stored in Firebase, and only the two household
-members can read or write it (enforced by [`firestore.rules`](firestore.rules)).
+The code is public; the data is not. Everything is stored in Firebase under a household whose id
+is a long random secret, and [`firestore.rules`](firestore.rules) only allow access to someone who
+knows it. There are no accounts or passwords: each phone opens a private setup link once, picks
+who it belongs to, and signs in to Firebase anonymously in the background.
 
 ## Stack
 
@@ -16,7 +18,7 @@ members can read or write it (enforced by [`firestore.rules`](firestore.rules)).
 | UI      | [Preact](https://preactjs.com) + [@preact/signals](https://preactjs.com/guide/v10/signals), TypeScript (strict), Vite |
 | PWA     | `vite-plugin-pwa` (precached app shell, works offline, no push)                                                       |
 | Data    | Firestore with a persistent local cache (offline logging), realtime listeners                                         |
-| Auth    | Firebase Auth, email + password, IndexedDB persistence                                                                |
+| Access  | Secret household id from a one-time setup link + anonymous Firebase Auth (IndexedDB persistence)                      |
 | Hosting | GitHub Pages via Actions on every push to `main`                                                                      |
 | Tests   | Vitest (domain logic) and `@firebase/rules-unit-testing` (rules, on the emulator)                                     |
 
@@ -34,18 +36,20 @@ npm run seed           # loads ~3 days of sample data into the emulator only
 npm run dev:emu        # terminal 2: app against the emulators → http://localhost:5173/navy-tracker/
 ```
 
-Emulator sign-ins: `dylan@navy.test` or `emma@navy.test`, password `navy-dev-1234`. These only
-exist in the local emulator.
+Then open the dev setup link the seed prints
+(`http://localhost:5173/navy-tracker/#join=dev_household_navy_0000000000`, emulator only) and pick
+a name.
 
-| Command                                                 | What it does                                             |
-| ------------------------------------------------------- | -------------------------------------------------------- |
-| `npm test`                                              | Unit tests for the time logic (America/New_York)         |
-| `npm run rules:ci`                                      | Starts the Firestore emulator and runs the rules tests   |
-| `npm run test:rules`                                    | Rules tests against an emulator that's already running   |
-| `npm run lint` / `npm run typecheck` / `npm run format` | ESLint, `tsc` and Prettier                               |
-| `npm run build`                                         | Production build to `dist/`                              |
-| `npm run icons`                                         | Regenerates the icon set from `public/icon.svg`          |
-| `npm run setup:household`                               | One-time admin setup for the real project (see SETUP.md) |
+| Command                                                 | What it does                                           |
+| ------------------------------------------------------- | ------------------------------------------------------ |
+| `npm test`                                              | Unit tests for the time logic (America/New_York)       |
+| `npm run rules:ci`                                      | Starts the Firestore emulator and runs the rules tests |
+| `npm run test:rules`                                    | Rules tests against an emulator that's already running |
+| `npm run lint` / `npm run typecheck` / `npm run format` | ESLint, `tsc` and Prettier                             |
+| `npm run build`                                         | Production build to `dist/`                            |
+| `npm run icons`                                         | Regenerates the icon set from `public/icon.svg`        |
+| `npm run setup:household`                               | Creates the real household and prints the setup link   |
+| `npm run rotate:household`                              | Moves the data to a new secret id (if a link leaks)    |
 
 ## Layout
 
@@ -54,17 +58,19 @@ src/
   domain/      pure logic + unit tests: age, phases, potty prediction, meals, sleep pairing,
                weight, training stats, milestones, insights
   data/        Firestore listeners and writes, derived signals, quick-log, export
-  screens/     Today, History, Training, Milestones (with Growth), Settings, Sign-in
+  screens/     Today, History, Training, Milestones (with Growth), Settings, Setup (paste link, who are you)
   components/  tab bar, bottom sheets, toast, icons, controls
   charts/      lazy-loaded SVG charts
-scripts/       emulator seed + one-time household setup
+scripts/       emulator seed, household setup, link rotation
 tests/rules/   Firestore security-rules tests
 ```
 
-## Data model (`households/navy/…`)
+## Data model (`households/<secret id>/…`)
 
-- `households/navy` holds `{ memberUids }`. It's read-only from the app, so nobody can add a third
-  member from a phone.
+- `households/<id>` holds `{ createdAt }`. Only the setup script creates it. The rules refuse to
+  list households, refuse ids shorter than 24 characters, and refuse ids that don't exist.
+- Each phone stores the household id and its member id (`dylan`, `emma`) in local storage.
+  Entries record that member id in `loggedBy`.
 - `meta/profile` holds the dog's name, birth and home dates, members' display names, weight unit,
   `feedingSchedule`, `feedingScheduleHistory` (so past days keep the schedule they had) and
   `currentPhase`.

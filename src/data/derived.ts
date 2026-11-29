@@ -19,9 +19,7 @@ export const dogState = computed(() => currentState(events.value, now.value));
 export const todaysSchedule = computed(() =>
   profile.value ? scheduleForDay(profile.value, now.value) : [],
 );
-export const todaysMeals = computed(() =>
-  mealChips(events.value, todaysSchedule.value, now.value),
-);
+export const todaysMeals = computed(() => mealChips(events.value, todaysSchedule.value, now.value));
 
 export const rulesInUse = computed(() => activeRules(suggestions.value, ageDays.value, now.value));
 

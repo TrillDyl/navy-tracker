@@ -1,8 +1,13 @@
 # Setting up Navy Tracker
 
-This guide gets the app from "code on GitHub" to "on both iPhones". Allow about 30 minutes.
+This guide gets the app from "code on GitHub" to "on both iPhones". Allow about 20 minutes.
 Everything runs on free plans: GitHub Pages, and Firebase's **Spark (free) plan**. You never need
 to add a billing account.
+
+There are **no accounts or passwords**. Each phone opens a private **setup link** once, taps
+"I'm Dylan" or "I'm Emma", and stays set up. The link works like a house key: anyone who has it
+can see and change Navy's log, so only send it to each other. If it ever leaks, see
+[Replace the setup link](#replace-the-setup-link).
 
 Steps marked **CLI** can be done from the terminal instead of clicking. Claude can run those for
 you once you've done step 0.
@@ -11,7 +16,7 @@ The live app will be at **https://trilldyl.github.io/navy-tracker/**.
 
 ---
 
-## 0. Install the tools and sign in (once, on your Mac)
+## 0. Install the tools and sign in to Firebase (once, on your Mac)
 
 ```bash
 npm install -g firebase-tools
@@ -19,6 +24,7 @@ firebase login
 ```
 
 `firebase login` opens a browser. Pick the Google account that should own the Firebase project.
+This is for you as the developer; the app itself has no sign-in.
 
 ## 1. Create the Firebase project and the web app
 
@@ -30,8 +36,8 @@ firebase login
 5. App nickname: `Navy`. Leave "Firebase Hosting" **unchecked**. Click **Register app**.
 6. Firebase shows a `firebaseConfig = { ... }` block. Copy the values into
    [`src/firebase-config.ts`](src/firebase-config.ts) (`apiKey`, `authDomain`, `projectId`,
-   `storageBucket`, `messagingSenderId`, `appId`). These values are public by design. Your data is
-   protected by sign-in plus the Firestore rules, not by hiding this config.
+   `storageBucket`, `messagingSenderId`, `appId`). These values are public by design. Access to
+   the data is controlled by the Firestore rules and the secret household id, not by this config.
 7. Put your project ID in [`.firebaserc`](.firebaserc) (replace `YOUR_PROJECT_ID`).
 
 **CLI** for steps 1–6:
@@ -42,18 +48,16 @@ firebase apps:create web Navy --project <project-id>
 firebase apps:sdkconfig web --project <project-id>
 ```
 
-## 2. Turn on email/password sign-in and create your two accounts
+## 2. Turn on anonymous sign-in
+
+The app signs each phone in silently and anonymously. Nobody ever sees it, but the Firestore
+rules require it.
 
 1. In the Firebase console's left menu, open **Build → Authentication** and click **Get started**.
-2. On the **Sign-in method** tab, click **Email/Password**, switch the first toggle **on** (leave
-   "Email link" off), and click **Save**.
-3. On the **Users** tab, click **Add user**. Enter Dylan's email and a password, then click
-   **Add user**. Repeat for Emma.
-4. Each user now has a **User UID** column (a long random string). Copy both UIDs; step 5 needs
-   them.
-5. On the **Settings** tab, open **User actions**, **uncheck "Enable create (sign-up)"**, and
-   click **Save**. This stops strangers from creating accounts with your API key. The app has no
-   sign-up screen either, but this setting is what actually enforces it.
+2. On the **Sign-in method** tab, click **Anonymous**, switch it **on** and click **Save**.
+
+Leave **Authentication → Settings → User actions → "Enable create (sign-up)"** turned **on**.
+Each new phone needs to create its own anonymous session.
 
 ## 3. Create the Firestore database
 
@@ -69,12 +73,7 @@ firebase deploy --only firestore:rules,firestore:indexes --project <project-id>
 
 **CLI** for steps 1–4: `firebase firestore:databases:create "(default)" --location nam5 --project <project-id>`
 
-## 4. Allow sign-in from GitHub Pages
-
-1. Open **Authentication → Settings → Authorized domains**.
-2. Click **Add domain**, enter `trilldyl.github.io`, and click **Add**.
-
-## 5. Create a service account key and set up the household
+## 4. Create a service account key
 
 The key lets two trusted things act as an admin: the one-time setup script (run on your Mac) and
 the private data repo's GitHub Actions. **Never commit it.**
@@ -88,38 +87,68 @@ the private data repo's GitHub Actions. **Never commit it.**
 gh secret set FIREBASE_SERVICE_ACCOUNT --repo TrillDyl/navy-tracker-data < ~/keys/navy-sa.json
 ```
 
-5. Create the household (the two member UIDs), the profile and the milestone list. Run this from
-   this repo's folder, with the two UIDs from step 2:
+## 5. Create the household and get the setup link
+
+Run this from this repo's folder:
 
 ```bash
-GOOGLE_APPLICATION_CREDENTIALS=~/keys/navy-sa.json npm run setup:household -- --project <project-id> --member <dylan-uid>=Dylan --member <emma-uid>=Emma
+GOOGLE_APPLICATION_CREDENTIALS=~/keys/navy-sa.json npm run setup:household -- --project <project-id> --member Dylan --member Emma
 ```
 
-It's safe to run again. It never overwrites milestone progress or an existing profile.
+It creates the household under a new random secret id, plus the profile and the milestone list.
+It then prints:
 
-6. Commit the filled-in `src/firebase-config.ts` and `.firebaserc` and push to `main`. The
-   **Test and deploy** workflow builds and publishes the site in about two minutes. Watch it with
-   `gh run watch`.
+- the **setup link**: `https://trilldyl.github.io/navy-tracker/#join=<secret>`
+- a `gh secret set NAVY_HOUSEHOLD_ID …` command. **Run it**, so the data repo knows which
+  household to export.
+
+Save the link somewhere private, such as a note only you two can see. Running the command again
+without `--household` creates a second, empty household, so keep the id.
+
+Then commit the filled-in `src/firebase-config.ts` and `.firebaserc` and push to `main`. The
+**Test and deploy** workflow builds and publishes the site in about two minutes. Watch it with
+`gh run watch`.
 
 ## 6. Install on each iPhone
 
-1. Open **Safari** (not Chrome) and go to <https://trilldyl.github.io/navy-tracker/>.
+1. Open **Safari** (not Chrome) and go to <https://trilldyl.github.io/navy-tracker/>, the plain
+   address without the link.
 2. Tap the **Share** button (the square with an up arrow).
 3. Scroll down and tap **Add to Home Screen**, then **Add**.
-4. Open **Navy** from the home screen and sign in **there**. The installed app keeps its own
-   storage, separate from Safari, so signing in inside Safari doesn't carry over.
-5. You stay signed in from then on. The app works offline: anything you log with no signal is
-   saved on the phone and syncs when you're back online.
+4. Copy the setup link (for example, long-press it in Messages and tap **Copy**).
+5. Open **Navy** from the home screen and tap **Paste from clipboard**. You can also long-press
+   the box, paste, and tap **Join**.
+6. Tap **I'm Dylan** or **I'm Emma**. Done for good on that phone.
+
+Why paste instead of opening the link? The home-screen app keeps its own storage, separate from
+Safari. Opening the link in Safari would set up Safari, not the installed app.
+
+The first launch needs the internet for a few seconds. After that the app works offline:
+anything you log with no signal is saved on the phone and syncs when you're back online.
 
 ### Check it works
 
 - [ ] The app opens full screen from the home screen, with no Safari address bar.
-- [ ] Log a pee on one phone; it appears on the other within a few seconds.
+- [ ] Log a pee on one phone; it appears on the other within a few seconds, with the right name.
 - [ ] Turn on Airplane Mode, log something, and see "Offline, will sync". Turn Airplane Mode off and
       the badge clears.
-- [ ] Force-quit the app and reopen it. You're still signed in and today's entries are there.
+- [ ] Force-quit the app and reopen it. It's still set up and today's entries are there.
 
 ---
+
+## Replace the setup link
+
+Do this if the link was ever shared with someone it shouldn't have been.
+
+```bash
+GOOGLE_APPLICATION_CREDENTIALS=~/keys/navy-sa.json npm run rotate:household -- --project <project-id> --from <old-id>
+```
+
+1. The script copies everything to a new secret id and prints the new link and a new
+   `gh secret set NAVY_HOUSEHOLD_ID …` command. Run that command.
+2. On each phone, open **Settings → Remove from this phone**, then paste the new link.
+3. Delete the old copy so the old link stops working. The script prints the exact command
+   (`… --from <old-id> --to <new-id> --delete-old`).
 
 ## Optional hardening
 
@@ -132,19 +161,22 @@ you develop locally against the real project). Save.
 
 ## Troubleshooting
 
-**Sign-in fails inside the installed app**
+**"That doesn't look like a Navy setup link"**
+Only part of the link got copied. Copy the whole thing; it ends in `#join=` followed by about 32
+letters and numbers.
 
-- "That email and password don't match": check the account under Authentication → Users. You can
-  reset its password there.
-- "No connection": sign-in needs the internet once; after that it works offline.
-- Any other error with `auth/unauthorized-domain`: redo step 4 (`trilldyl.github.io` must be an
-  authorized domain).
-- Still stuck: delete the home-screen icon, clear Safari's website data for `trilldyl.github.io`
-  (Settings → Apps → Safari → Advanced → Website Data), then add it to the home screen again.
+**"That link doesn't work"**
+The id doesn't match a household. Either the link was mistyped, or it was replaced (see above).
+Tap **Enter a new link** and paste the current one.
 
-**"Not set up yet" after signing in**
-Your UID isn't in the household. Re-run the setup command in step 5 with both `--member` values.
-The screen shows the UID it's looking for.
+**"Connect once to finish setup"**
+The first launch couldn't reach Firebase. Connect to Wi-Fi or cellular and tap **Try again**. If
+it keeps failing online, check that Anonymous sign-in is turned on (step 2) and that "Enable
+create (sign-up)" is on.
+
+**Wrong name on entries**
+Open **Settings → This phone → Switch** and pick the right person. Entries already logged keep
+the name they were logged with; edit them if needed.
 
 **"Almost there" screen**
 `src/firebase-config.ts` is still empty in the deployed build. Fill it in (step 1), then commit
@@ -164,7 +196,5 @@ Almost always a base-path problem. The app must be served from `/navy-tracker/`:
 
 - Check the phone actually has a connection (open any website).
 - If it shows "Syncing…" while online, a write may have been rejected by the rules. Open the app on
-  a computer and check the console for `permission-denied`. That usually means the household
-  wasn't set up (step 5).
-- Pull to refresh doesn't exist in standalone mode. Instead, force-quit the app and reopen it.
-  Pending entries are kept on the phone and retried.
+  a computer with the same link and check the console for `permission-denied`.
+- Force-quit the app and reopen it. Pending entries are kept on the phone and retried.

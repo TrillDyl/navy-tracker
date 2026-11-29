@@ -5,22 +5,24 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
-  collection,
-  setDoc,
-  updateDoc,
-  deleteDoc,
   serverTimestamp,
+  setDoc,
   Timestamp,
+  updateDoc,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
-const MEMBER = 'member-a';
-const OTHER_MEMBER = 'member-b';
-const STRANGER = 'stranger';
+/** The secret household id from the setup link. */
+const HH = 'hh_Q8f3kL2mN9pR4sT7vW1xY6zA';
+const H = `households/${HH}`;
+/** A well-formed id nobody created. */
+const UNKNOWN = 'hh_000000000000000000000000';
 
 let env: RulesTestEnvironment;
 
@@ -39,9 +41,9 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, 'households/navy'), { memberUids: [MEMBER, OTHER_MEMBER] });
-    await setDoc(doc(db, 'households/navy/meta/profile'), profile(MEMBER));
-    await setDoc(doc(db, 'households/navy/milestones/name_marker'), {
+    await setDoc(doc(db, H), { createdAt: Timestamp.now() });
+    await setDoc(doc(db, `${H}/meta/profile`), profile('dylan'));
+    await setDoc(doc(db, `${H}/milestones/name_marker`), {
       kind: 'milestone',
       title: 'Responds to name and marker word',
       phase: 1,
@@ -51,71 +53,73 @@ beforeEach(async () => {
       notes: '',
       updatedBy: null,
     });
-    await setDoc(doc(db, 'households/navy/suggestions/current'), { summary: 'hi' });
-    await setDoc(doc(db, 'households/navy/events/existing'), {
+    await setDoc(doc(db, `${H}/suggestions/current`), { summary: 'hi' });
+    await setDoc(doc(db, `${H}/events/existing`), {
       type: 'pee',
       occurredAt: Timestamp.now(),
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
-      loggedBy: OTHER_MEMBER,
+      loggedBy: 'emma',
       deleted: false,
     });
   });
 });
 
-function profile(uid: string) {
+function profile(by: string) {
   return {
     dogName: 'Navy',
     birthDate: '2026-09-30',
     homeDate: '2026-11-29',
-    members: { [MEMBER]: 'A', [OTHER_MEMBER]: 'B' },
+    members: { dylan: 'Dylan', emma: 'Emma' },
     weightUnit: 'lb',
     feedingSchedule: [{ label: 'Breakfast', time: '07:00' }],
     feedingScheduleHistory: [],
     currentPhase: 1,
     updatedAt: serverTimestamp(),
-    updatedBy: uid,
+    updatedBy: by,
   };
 }
 
-function newEvent(uid: string, extra: Record<string, unknown> = {}) {
+function newEvent(extra: Record<string, unknown> = {}) {
   return {
     type: 'pee',
     occurredAt: Timestamp.now(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    loggedBy: uid,
+    loggedBy: 'dylan',
     deleted: false,
     ...extra,
   };
 }
 
-const as = (uid: string) => env.authenticatedContext(uid).firestore();
-const anon = () => env.unauthenticatedContext().firestore();
+/** Any anonymous sign-in: each phone gets its own. */
+const phone = (id = 'anon-phone-1') =>
+  env.authenticatedContext(id, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+const unauthenticated = () => env.unauthenticatedContext().firestore();
 
-describe('members', () => {
-  it('can read everything under households/navy', async () => {
-    const db = as(MEMBER);
-    await assertSucceeds(getDoc(doc(db, 'households/navy')));
-    await assertSucceeds(getDocs(collection(db, 'households/navy/events')));
-    await assertSucceeds(getDoc(doc(db, 'households/navy/meta/profile')));
-    await assertSucceeds(getDocs(collection(db, 'households/navy/milestones')));
-    await assertSucceeds(getDoc(doc(db, 'households/navy/suggestions/current')));
+describe('a phone with the setup link', () => {
+  it('can read everything in the household', async () => {
+    const db = phone();
+    await assertSucceeds(getDoc(doc(db, H)));
+    await assertSucceeds(getDocs(collection(db, `${H}/events`)));
+    await assertSucceeds(getDoc(doc(db, `${H}/meta/profile`)));
+    await assertSucceeds(getDocs(collection(db, `${H}/milestones`)));
+    await assertSucceeds(getDoc(doc(db, `${H}/suggestions/current`)));
   });
 
-  it('can log events as themselves', async () => {
-    const db = as(MEMBER);
-    await assertSucceeds(setDoc(doc(db, 'households/navy/events/e1'), newEvent(MEMBER)));
+  it('can log events of every shape', async () => {
+    const db = phone();
+    await assertSucceeds(setDoc(doc(db, `${H}/events/e1`), newEvent()));
     await assertSucceeds(
       setDoc(
-        doc(db, 'households/navy/events/e2'),
-        newEvent(MEMBER, { type: 'accident', kind: 'poop', location: 'rug', note: 'oops' }),
+        doc(db, `${H}/events/e2`),
+        newEvent({ type: 'accident', kind: 'poop', location: 'rug', note: 'oops' }),
       ),
     );
     await assertSucceeds(
       setDoc(
-        doc(db, 'households/navy/events/e3'),
-        newEvent(MEMBER, {
+        doc(db, `${H}/events/e3`),
+        newEvent({
           type: 'training',
           durationMin: 5,
           location: 'home',
@@ -125,112 +129,118 @@ describe('members', () => {
     );
     await assertSucceeds(
       setDoc(
-        doc(db, 'households/navy/events/e4'),
-        newEvent(MEMBER, { type: 'weight', value: 14.2, unit: 'lb', method: 'vet' }),
+        doc(db, `${H}/events/e4`),
+        newEvent({ type: 'weight', value: 14.2, unit: 'lb', method: 'vet' }),
       ),
     );
   });
 
-  it("can edit and soft-delete the other member's events", async () => {
-    const db = as(MEMBER);
+  it("can edit and soft-delete the other person's events", async () => {
     await assertSucceeds(
-      updateDoc(doc(db, 'households/navy/events/existing'), {
+      updateDoc(doc(phone(), `${H}/events/existing`), {
         deleted: true,
-        editedBy: MEMBER,
+        editedBy: 'dylan',
         updatedAt: serverTimestamp(),
       }),
     );
   });
 
   it('can update the profile and milestone status', async () => {
-    const db = as(MEMBER);
-    await assertSucceeds(setDoc(doc(db, 'households/navy/meta/profile'), profile(MEMBER)));
+    const db = phone();
+    await assertSucceeds(setDoc(doc(db, `${H}/meta/profile`), profile('emma')));
     await assertSucceeds(
-      updateDoc(doc(db, 'households/navy/milestones/name_marker'), {
+      updateDoc(doc(db, `${H}/milestones/name_marker`), {
         status: 'done',
         achievedAt: Timestamp.now(),
         notes: 'Nailed it',
-        updatedBy: MEMBER,
+        updatedBy: 'emma',
         updatedAt: serverTimestamp(),
       }),
     );
+  });
+
+  it('works from a second phone with a different anonymous sign-in', async () => {
+    await assertSucceeds(setDoc(doc(phone('anon-phone-2'), `${H}/events/e5`), newEvent()));
   });
 });
 
 describe('validation', () => {
-  const db = () => as(MEMBER);
   const put = (id: string, data: Record<string, unknown>) =>
-    setDoc(doc(db(), `households/navy/events/${id}`), data);
+    setDoc(doc(phone(), `${H}/events/${id}`), data);
 
   it('rejects unknown types and fields', async () => {
-    await assertFails(put('x1', newEvent(MEMBER, { type: 'zoomies' })));
-    await assertFails(put('x2', newEvent(MEMBER, { color: 'yellow' })));
+    await assertFails(put('x1', newEvent({ type: 'zoomies' })));
+    await assertFails(put('x2', newEvent({ color: 'yellow' })));
   });
 
   it('rejects wrong field types', async () => {
-    await assertFails(put('x3', newEvent(MEMBER, { occurredAt: 'yesterday' })));
-    await assertFails(put('x4', newEvent(MEMBER, { type: 'accident', kind: 'both' })));
-    await assertFails(put('x5', newEvent(MEMBER, { type: 'ate', meal: 'brunch' })));
-    await assertFails(put('x6', newEvent(MEMBER, { type: 'weight', value: '14', unit: 'lb' })));
-    await assertFails(put('x7', newEvent(MEMBER, { type: 'weight', value: 14, unit: 'stone' })));
-    await assertFails(put('x8', newEvent(MEMBER, { type: 'socialization', category: 'cats' })));
+    await assertFails(put('x3', newEvent({ occurredAt: 'yesterday' })));
+    await assertFails(put('x4', newEvent({ type: 'accident', kind: 'both' })));
+    await assertFails(put('x5', newEvent({ type: 'ate', meal: 'brunch' })));
+    await assertFails(put('x6', newEvent({ type: 'weight', value: '14', unit: 'lb' })));
+    await assertFails(put('x7', newEvent({ type: 'weight', value: 14, unit: 'stone' })));
+    await assertFails(put('x8', newEvent({ type: 'socialization', category: 'cats' })));
     await assertFails(
-      put(
-        'x9',
-        newEvent(MEMBER, { type: 'training', durationMin: 5, location: 'moon', commands: [] }),
-      ),
+      put('x9', newEvent({ type: 'training', durationMin: 5, location: 'moon', commands: [] })),
     );
+    await assertFails(put('x10', newEvent({ loggedBy: '' })));
   });
 
-  it('rejects logging as someone else or a hard delete', async () => {
-    await assertFails(put('x10', newEvent(OTHER_MEMBER)));
-    await assertFails(deleteDoc(doc(db(), 'households/navy/events/existing')));
-  });
-
-  it('keeps loggedBy fixed on edit', async () => {
+  it('rejects hard deletes and rewriting who logged an entry', async () => {
+    const db = phone();
+    await assertFails(deleteDoc(doc(db, `${H}/events/existing`)));
     await assertFails(
-      updateDoc(doc(db(), 'households/navy/events/existing'), {
-        loggedBy: MEMBER,
-        editedBy: MEMBER,
+      updateDoc(doc(db, `${H}/events/existing`), {
+        loggedBy: 'dylan',
+        editedBy: 'dylan',
         updatedAt: serverTimestamp(),
       }),
     );
   });
 
-  it('does not let a member change the household, suggestions or milestone definitions', async () => {
-    await assertFails(setDoc(doc(db(), 'households/navy'), { memberUids: [MEMBER, STRANGER] }));
-    await assertFails(setDoc(doc(db(), 'households/navy/suggestions/current'), { summary: 'x' }));
+  it('does not let a phone change the household, suggestions or milestone definitions', async () => {
+    const db = phone();
+    await assertFails(setDoc(doc(db, H), { hacked: true }));
+    await assertFails(setDoc(doc(db, `${H}/suggestions/current`), { summary: 'x' }));
     await assertFails(
-      updateDoc(doc(db(), 'households/navy/milestones/name_marker'), {
-        title: 'Renamed',
-        updatedBy: MEMBER,
-      }),
+      updateDoc(doc(db, `${H}/milestones/name_marker`), { title: 'Renamed', updatedBy: 'dylan' }),
     );
   });
 });
 
-describe('non-members', () => {
-  for (const [label, getDb] of [
-    ['a signed-in stranger', () => as(STRANGER)],
-    ['an anonymous user', anon],
-  ] as const) {
-    it(`blocks ${label} from reading`, async () => {
-      const db = getDb();
-      await assertFails(getDoc(doc(db, 'households/navy')));
-      await assertFails(getDocs(collection(db, 'households/navy/events')));
-      await assertFails(getDoc(doc(db, 'households/navy/meta/profile')));
-      await assertFails(getDoc(doc(db, 'households/navy/suggestions/current')));
-    });
+describe('without the setup link', () => {
+  it('blocks a signed-out client entirely', async () => {
+    const db = unauthenticated();
+    await assertFails(getDoc(doc(db, H)));
+    await assertFails(getDocs(collection(db, `${H}/events`)));
+    await assertFails(setDoc(doc(db, `${H}/events/s1`), newEvent()));
+  });
 
-    it(`blocks ${label} from writing`, async () => {
-      const db = getDb();
-      await assertFails(setDoc(doc(db, 'households/navy/events/s1'), newEvent(STRANGER)));
-      await assertFails(setDoc(doc(db, 'households/navy/meta/profile'), profile(STRANGER)));
-    });
-  }
+  it('cannot discover households by listing them', async () => {
+    await assertFails(getDocs(collection(phone(), 'households')));
+  });
 
-  it('denies paths outside households/navy', async () => {
-    await assertFails(setDoc(doc(as(MEMBER), 'other/doc'), { a: 1 }));
-    await assertFails(getDoc(doc(as(MEMBER), 'households/other')));
+  it('cannot read or write a household id that does not exist', async () => {
+    const db = phone();
+    await assertFails(getDoc(doc(db, `households/${UNKNOWN}`)));
+    await assertFails(getDocs(collection(db, `households/${UNKNOWN}/events`)));
+    await assertFails(setDoc(doc(db, `households/${UNKNOWN}/events/s1`), newEvent()));
+  });
+
+  it('cannot create a household of its own', async () => {
+    await assertFails(
+      setDoc(doc(phone(), `households/${UNKNOWN}`), { createdAt: Timestamp.now() }),
+    );
+  });
+
+  it('rejects short ids even if such a household existed', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'households/navy'), { createdAt: Timestamp.now() });
+    });
+    await assertFails(getDoc(doc(phone(), 'households/navy')));
+  });
+
+  it('denies paths outside households', async () => {
+    await assertFails(setDoc(doc(phone(), 'other/doc'), { a: 1 }));
   });
 });

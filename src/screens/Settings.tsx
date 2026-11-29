@@ -1,16 +1,15 @@
-import { signOut } from 'firebase/auth';
 import { useEffect, useState } from 'preact/hooks';
 import { Segmented } from '../components/controls';
 import { Icon } from '../components/Icon';
 import { saveFeedingSchedule, saveProfile } from '../data/actions';
 import { exportCsv, exportJson, shareCsv } from '../data/export';
-import { lastSyncAt, profile, user } from '../data/store';
+import { chooseMember, leaveHousehold, memberId, setupLink } from '../data/session';
+import { displayName, lastSyncAt, profile } from '../data/store';
 import { showToast } from '../data/ui';
 import { sortSlots } from '../domain/meals';
 import { PHASES } from '../domain/phase';
 import { formatShortDate, formatSlotTime, formatTime } from '../domain/time';
 import type { FeedingSlot, Phase, Profile } from '../domain/types';
-import { auth } from '../firebase';
 
 export function Settings() {
   const p = profile.value;
@@ -32,6 +31,7 @@ export function Settings() {
         ) : (
           <p class="muted">Profile not found. Run the setup script (see SETUP.md).</p>
         )}
+        <ThisPhone />
         <ExportSection />
         <About />
       </main>
@@ -79,7 +79,7 @@ function ProfileForm({ p }: { p: Profile }) {
       </div>
       {Object.entries(draft.members).map(([uid, name]) => (
         <label class="field" key={uid}>
-          <span class="field-label">Display name{uid === user.value?.uid ? ' (you)' : ''}</span>
+          <span class="field-label">Display name{uid === memberId.value ? ' (you)' : ''}</span>
           <input
             class="input"
             value={name}
@@ -276,10 +276,57 @@ function About() {
         Last synced:{' '}
         {sync ? `${formatTime(sync)}, ${formatShortDate(sync)}` : 'not yet this session'}
       </p>
-      <p class="small muted">Signed in as {user.value?.email}</p>
-      <button class="btn btn-danger" onClick={() => signOut(auth)}>
-        Sign out
+    </section>
+  );
+}
+
+function ThisPhone() {
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  return (
+    <section class="card form" aria-labelledby="phone-h">
+      <h2 id="phone-h" class="card-title">
+        This phone
+      </h2>
+      <div class="row-between">
+        <p>
+          Logging as <strong>{displayName(memberId.value)}</strong>
+        </p>
+        <button class="btn btn-small" onClick={() => chooseMember(null)}>
+          Switch
+        </button>
+      </div>
+      <p class="muted small">
+        To set up another phone, send it the setup link. Anyone with the link can see and change
+        Navy's log, so only send it to each other.
+      </p>
+      <button
+        class="btn"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(setupLink() ?? '');
+            showToast({ message: 'Setup link copied' }, 2500);
+          } catch (e) {
+            showToast({ message: `Copy failed: ${(e as Error).message}`, tone: 'error' });
+          }
+        }}
+      >
+        Copy setup link
       </button>
+      {confirmLeave ? (
+        <div class="row-between">
+          <span class="small">Remove Navy from this phone? The log itself stays.</span>
+          <button class="btn btn-small" onClick={() => setConfirmLeave(false)}>
+            Cancel
+          </button>
+          <button class="btn btn-small btn-danger" onClick={leaveHousehold}>
+            Remove
+          </button>
+        </div>
+      ) : (
+        <button class="btn btn-danger" onClick={() => setConfirmLeave(true)}>
+          Remove from this phone
+        </button>
+      )}
     </section>
   );
 }

@@ -17,9 +17,10 @@
     "test:rules": "vitest run --config vitest.rules.config.ts",
     "emulators": "firebase emulators:start --only firestore,auth --project demo-navy",
     "rules:ci": "firebase emulators:exec --only firestore --project demo-navy-rules \"npm run test:rules\"",
-    "seed": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 tsx scripts/seed-emulator.ts",
+    "seed": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 tsx scripts/seed-emulator.ts",
     "icons": "pwa-assets-generator",
-    "setup:household": "tsx scripts/setup-household.ts"
+    "setup:household": "tsx scripts/setup-household.ts",
+    "rotate:household": "tsx scripts/rotate-household.ts"
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

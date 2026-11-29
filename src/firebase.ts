@@ -19,8 +19,9 @@ export const isConfigured = USE_EMULATOR || !!firebaseConfig.apiKey;
 
 const app = initializeApp(USE_EMULATOR ? emulatorConfig : firebaseConfig);
 
-// IndexedDB persistence keeps each person signed in inside the installed home-screen app.
-// No popup/redirect resolver is loaded: email + password only.
+// Each phone signs in anonymously (see data/store.ts); IndexedDB persistence keeps that
+// session inside the installed home-screen app.
+// No popup/redirect resolver is loaded.
 export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
 });
@@ -35,5 +36,3 @@ if (USE_EMULATOR) {
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, host, 8080);
 }
-
-export const HOUSEHOLD = 'households/navy';

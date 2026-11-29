@@ -1,12 +1,13 @@
 import { collection, getDocs } from 'firebase/firestore';
 import type { PuppyEvent } from '../domain/types';
-import { db, HOUSEHOLD } from '../firebase';
+import { db } from '../firebase';
 import { eventFromDoc } from './convert';
+import { householdPath } from './session';
 import { milestones, profile, suggestions } from './store';
 
 /** Every event ever logged (including soft-deleted ones, flagged), oldest first. */
 async function allEventsEver(): Promise<PuppyEvent[]> {
-  const snap = await getDocs(collection(db, `${HOUSEHOLD}/events`));
+  const snap = await getDocs(collection(db, `${householdPath()}/events`));
   return snap.docs
     .map(eventFromDoc)
     .filter((e): e is PuppyEvent => !!e)
