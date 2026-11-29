@@ -5,12 +5,12 @@ import type { FirebaseOptions } from 'firebase/app';
  * Firestore rules, not by keeping these values secret. Filled in during SETUP.md step 1.
  */
 export const firebaseConfig: FirebaseOptions = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyDTYZyL8lcRB8MWyzgXjyEYWDvXvPehrpg',
+  authDomain: 'navy-tracker-525cf.firebaseapp.com',
+  projectId: 'navy-tracker-525cf',
+  storageBucket: 'navy-tracker-525cf.firebasestorage.app',
+  messagingSenderId: '986423131232',
+  appId: '1:986423131232:web:61aac8423b2b0269151705',
 };
 
 /** Config used against the local Emulator Suite (any "demo-" project id works offline). */
