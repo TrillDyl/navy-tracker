@@ -5,7 +5,7 @@ dev-dist
 .env*
 !.env.example
 # Never commit data or credentials
-data/
+/data/
 *-firebase-adminsdk-*.json
 service-account*.json
 serviceAccount*.json
