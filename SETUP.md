@@ -73,6 +73,10 @@ firebase deploy --only firestore:rules,firestore:indexes --project <project-id>
 
 **CLI** for steps 1–4: `firebase firestore:databases:create "(default)" --location nam5 --project <project-id>`
 
+> **Shortcut for steps 4 and 5.** Download the key (step 4, items 1–2), then run
+> `bash scripts/finish-setup.sh` from this folder. It moves the key to `~/keys/navy-sa.json`,
+> sets both data-repo secrets, creates the household and prints the setup link.
+
 ## 4. Create a service account key
 
 The key lets two trusted things act as an admin: the one-time setup script (run on your Mac) and
