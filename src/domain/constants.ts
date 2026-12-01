@@ -53,6 +53,36 @@ export const SOCIALIZATION_DEADLINE_DAYS = 16 * 7;
 /** Show "Last weighed N days ago" after this many days. */
 export const WEIGH_IN_REMINDER_DAYS = 7;
 
+/**
+ * Typical awake window before a puppy needs a nap, by age. Rows apply below `untilWeeks`.
+ * Common puppy-raising guidance, not a hard rule.
+ */
+export const AWAKE_WINDOWS: { untilWeeks: number; minMin: number; maxMin: number }[] = [
+  { untilWeeks: 10, minMin: 45, maxMin: 60 },
+  { untilWeeks: 13, minMin: 60, maxMin: 75 },
+  { untilWeeks: 17, minMin: 75, maxMin: 90 },
+  { untilWeeks: 26, minMin: 90, maxMin: 120 },
+  { untilWeeks: Infinity, minMin: 120, maxMin: 180 },
+];
+
+/** Typical total sleep per 24 hours (naps plus night), by age. */
+export const SLEEP_TARGETS: { untilWeeks: number; minHours: number; maxHours: number }[] = [
+  { untilWeeks: 13, minHours: 18, maxHours: 20 },
+  { untilWeeks: 26, minHours: 16, maxHours: 18 },
+  { untilWeeks: 52, minHours: 14, maxHours: 16 },
+  { untilWeeks: Infinity, minHours: 12, maxHours: 14 },
+];
+
+/** Bedtime used until a few nights are logged, and how many recent nights set the usual one. */
+export const DEFAULT_BEDTIME = '22:00';
+export const BEDTIME_LOOKBACK_DAYS = 14;
+/** Within this long before his usual bedtime, nap timing gives way to bedtime. */
+export const BEDTIME_SOON_MIN = 60;
+/** For this long after his usual bedtime, being awake shows as past bedtime. */
+export const PAST_BEDTIME_HOURS = 4;
+
 /** A nap open longer than this is probably one nobody ended. */
 export const STALE_NAP_HOURS = 4;
 export const STALE_NIGHT_HOURS = 14;
+/** Awake longer than this means naps stopped being logged, so nap timing pauses. */
+export const STALE_AWAKE_HOURS = 8;

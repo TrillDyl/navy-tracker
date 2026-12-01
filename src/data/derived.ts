@@ -3,6 +3,7 @@ import { ageInDays, formatAge } from '../domain/age';
 import { mealChips, scheduleForDay, upcomingMeals } from '../domain/meals';
 import { PHASES } from '../domain/phase';
 import { activeRules, nextPotty } from '../domain/potty';
+import { napAdvice, sleepLast24h } from '../domain/rest';
 import { currentState } from '../domain/sleep';
 import { events, now, profile, suggestions } from './store';
 
@@ -33,3 +34,6 @@ export const pottyPrediction = computed(() =>
     upcomingMeals: upcomingMeals(todaysMeals.value, now.value),
   }),
 );
+
+export const napTiming = computed(() => napAdvice(events.value, now.value, ageDays.value));
+export const sleepToday = computed(() => sleepLast24h(events.value, now.value));

@@ -1,13 +1,23 @@
 import { LargeTitle } from '../components/Chrome';
 import { Icon, type IconName } from '../components/Icon';
 import { EVENT_META } from '../components/eventMeta';
-import { ageLabel, dogState, phase, pottyPrediction, todaysMeals } from '../data/derived';
+import {
+  ageDays,
+  ageLabel,
+  dogState,
+  napTiming,
+  phase,
+  pottyPrediction,
+  sleepToday,
+  todaysMeals,
+} from '../data/derived';
 import { logMealNow, logScheduledMeal, quickLog, toggleSleep } from '../data/quicklog';
 import { displayName, events, now, profile, suggestions } from '../data/store';
 import { openSheet } from '../data/ui';
 import { SUGGESTIONS_STALE_HOURS } from '../domain/constants';
 import { minutesSince } from '../domain/insights';
 import { suggestionsAgeHours } from '../domain/potty';
+import { sleepTarget } from '../domain/rest';
 import { formatDuration, formatSlotTime, formatTime, minutesBetween } from '../domain/time';
 import type { EventType } from '../domain/types';
 import { commandLabel } from '../domain/commands';
@@ -23,6 +33,7 @@ export function Today() {
       <main class="screen">
         <StatusLine />
         <NextPottyCard />
+        <NapCard />
         <SinceLast />
         <MealsStrip />
         <LogButtons />
@@ -80,6 +91,96 @@ function NextPottyCard() {
         {pred.reason !== 'No potty logged yet' && ` · ${formatTime(pred.dueAt)}`}
       </p>
     </section>
+  );
+}
+
+function NapCard() {
+  const a = napTiming.value;
+  const n = now.value;
+  let headline: string | null = null;
+  let reason: string | null = null;
+  let warn = false;
+  if (a.kind === 'unknown') {
+    reason = 'Log naps and wake-ups to get nap timing.';
+  } else if (a.kind !== 'resting') {
+    const awake = formatDuration(a.awakeMin);
+    const span = `${a.window.minMin}–${a.window.maxMin} min`;
+    const bed = formatTime(a.bedtime);
+    switch (a.kind) {
+      case 'ok':
+        headline = `Nap in ${formatDuration(minutesBetween(n, a.soonAt))}`;
+        reason = `Awake ${awake} · ${span} is typical for his age`;
+        break;
+      case 'soon':
+        headline = 'Nap soon';
+        reason = `Awake ${awake} · settle him by ${formatTime(a.dueAt)}`;
+        break;
+      case 'due':
+        headline = 'Nap now';
+        reason = `Awake ${awake}, past the ${span} window for his age`;
+        warn = true;
+        break;
+      case 'bedtime_soon':
+        headline = `Bedtime in ${formatDuration(minutesBetween(n, a.bedtime))}`;
+        reason =
+          a.awakeMin >= a.window.maxMin
+            ? `Usual bedtime ${bed} · awake ${awake}, so going down early is fine`
+            : `Usual bedtime ${bed} · keep any nap short`;
+        break;
+      case 'past_bedtime':
+        headline = 'Bedtime';
+        reason = `Past his usual ${bed} bedtime · awake ${awake}`;
+        warn = true;
+        break;
+    }
+  }
+  return (
+    <section class={`card nap-card tone-sleep ${warn ? 'nap-due' : ''}`} aria-labelledby="nap-h">
+      <h2 id="nap-h" class="card-kicker">
+        <Icon name="moon" size={16} /> {a.kind === 'resting' ? 'Sleep' : 'Naps'}
+      </h2>
+      {headline && <p class="nap-headline">{headline}</p>}
+      {reason && <p class="nap-reason">{reason}</p>}
+      <SleepMeter />
+    </section>
+  );
+}
+
+function SleepMeter() {
+  const total = sleepToday.value;
+  const target = sleepTarget(ageDays.value);
+  const goal = `${target.minHours}–${target.maxHours} h`;
+  if (!total.complete) {
+    return (
+      <p class="sleep-meter-note">
+        Sleep in the last 24 h shows once a full day of naps and nights is logged. Typical for his
+        age: {goal}.
+      </p>
+    );
+  }
+  if (total.totalMin < 1) {
+    return <p class="sleep-meter-note">No naps or nights logged in the last 24 h.</p>;
+  }
+  const max = target.maxHours * 60;
+  const low = total.totalMin < target.minHours * 60;
+  return (
+    <div class="sleep-meter">
+      <div class="sleep-meter-row">
+        <span>Sleep, last 24 h</span>
+        <strong>{formatDuration(total.totalMin)}</strong>
+      </div>
+      <div
+        class={`sleep-bar ${low ? 'sleep-bar-low' : ''}`}
+        role="img"
+        aria-label={`${formatDuration(total.totalMin)} of sleep in the last 24 hours; typical for his age is ${goal}`}
+      >
+        <span style={{ width: `${Math.min(100, (total.totalMin / max) * 100)}%` }} />
+        <i style={{ left: `${(target.minHours / target.maxHours) * 100}%` }} />
+      </div>
+      <p class="sleep-meter-note">
+        {low ? `Below the ${goal} typical for his age` : `Typical for his age: ${goal}`}
+      </p>
+    </div>
   );
 }
 

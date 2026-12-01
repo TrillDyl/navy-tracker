@@ -91,3 +91,16 @@ hours, capped at 8). A trigger stops counting once a potty is logged after it.
 
 The rules come from the latest AI suggestions when they're under 36 hours old. Otherwise the
 built-in defaults in [`src/domain/constants.ts`](src/domain/constants.ts) apply.
+
+## How nap timing works
+
+The Naps card on Today compares how long he's been awake with the typical awake window for his
+age (45–60 minutes under 10 weeks, growing to 2–3 hours by six months): "Nap in …", then
+"Nap soon" once the window opens, then "Nap now" once it's over. In the hour before his usual
+bedtime (the median of recent bedtimes, 10 PM until a few nights are logged) it counts down to
+bedtime instead, and for a few hours after it, being awake shows as past bedtime. Nap timing
+pauses if nothing has been logged for 8 hours.
+
+Below that, a bar shows his total sleep (naps plus night) in the last 24 hours against the typical
+range for his age (18–20 hours until about 3 months). Both tables are in
+[`src/domain/constants.ts`](src/domain/constants.ts) and are common guidance, not hard rules.
