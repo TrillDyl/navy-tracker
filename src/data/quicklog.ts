@@ -13,7 +13,7 @@ export const EVENT_LABEL: Record<EventType, string> = {
   pee: 'Pee',
   poop: 'Poop',
   accident: 'Accident',
-  drank_a_lot: 'Drank a lot',
+  drank_a_lot: 'Drank',
   nap_start: 'Nap',
   nap_end: 'Woke from nap',
   sleep_start: 'Bedtime',

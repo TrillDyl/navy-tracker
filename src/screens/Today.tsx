@@ -12,7 +12,7 @@ import {
   todaysMeals,
 } from '../data/derived';
 import { logMealNow, logScheduledMeal, quickLog, toggleSleep } from '../data/quicklog';
-import { displayName, events, now, profile, suggestions } from '../data/store';
+import { events, now, profile, suggestions } from '../data/store';
 import { openSheet } from '../data/ui';
 import { SUGGESTIONS_STALE_HOURS } from '../domain/constants';
 import { minutesSince } from '../domain/insights';
@@ -225,7 +225,7 @@ function MealsStrip() {
           const fed = c.fedEvent;
           const status =
             c.state === 'fed' && fed
-              ? `Fed ${formatTime(fed.occurredAt)} · ${displayName(fed.loggedBy)}`
+              ? `Fed ${formatTime(fed.occurredAt)}`
               : c.state === 'next'
                 ? 'Next up'
                 : c.state === 'missed'
@@ -288,7 +288,7 @@ function LogButtons() {
           type="accident"
           onClick={() => openSheet({ kind: 'accident' })}
         />
-        <LogButton label="Drank a lot" type="drank_a_lot" onClick={() => quickLog('drank_a_lot')} />
+        <LogButton label="Drank" type="drank_a_lot" onClick={() => quickLog('drank_a_lot')} />
         <LogButton
           label={s === 'napping' ? 'Woke from nap' : 'Nap'}
           type="nap_start"

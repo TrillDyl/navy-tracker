@@ -48,7 +48,7 @@ interface Candidate {
 
 /**
  * Suggested next potty time: the earliest of every trigger that hasn't been "used up" by a
- * potty since it happened — waking, a meal, a big drink, the awake gap, the holding limit,
+ * potty since it happened — waking, a meal, drinking, the awake gap, the holding limit,
  * and the next scheduled meal. While he sleeps only the holding limit applies.
  */
 export function nextPotty(input: {
@@ -88,7 +88,7 @@ export function nextPotty(input: {
     if (after(drank) && drank) {
       candidates.push({
         at: plus(drank, rules.afterDrinkMin),
-        reason: `Big drink ${formatAgo(drank, now)}`,
+        reason: `Drank ${formatAgo(drank, now)}`,
       });
     }
     if (lastPotty) {

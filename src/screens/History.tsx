@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { SwipeRow } from '../components/SwipeRow';
 import { restore, softDelete } from '../data/actions';
 import { useEventsAround } from '../data/history';
-import { displayName, events, now, profile } from '../data/store';
+import { events, now, profile } from '../data/store';
 import { openSheet, showToast } from '../data/ui';
 import {
   accidentsPerDay,
@@ -229,7 +229,6 @@ function EventRow({
       </span>
       <span class="row-meta">
         <span class="row-time">{formatTime(e.occurredAt)}</span>
-        <span class="row-who">{displayName(e.loggedBy)}</span>
       </span>
     </SwipeRow>
   );
@@ -239,7 +238,6 @@ function SleepRow({ row }: { row: Extract<Row, { kind: 'sleep' }> }) {
   const title = row.sleepKind === 'nap' ? 'Nap' : 'Night';
   const range = `${row.start ? formatTime(row.start.occurredAt) : '?'} – ${row.end ? formatTime(row.end.occurredAt) : 'not ended'}`;
   const target = (row.end ?? row.start) as PuppyEvent;
-  const who = [row.start?.loggedBy, row.end?.loggedBy].filter(Boolean).map(displayName);
   return (
     <SwipeRow
       label={`${title} ${range}`}
@@ -266,7 +264,6 @@ function SleepRow({ row }: { row: Extract<Row, { kind: 'sleep' }> }) {
       </span>
       <span class="row-meta">
         <span class="row-time">{formatTime((row.start ?? row.end)!.occurredAt)}</span>
-        <span class="row-who">{Array.from(new Set(who)).join(', ')}</span>
       </span>
     </SwipeRow>
   );
